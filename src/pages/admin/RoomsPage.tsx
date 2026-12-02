@@ -2,13 +2,14 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { useSearchParams } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import {
-  BedDouble,
+  Building2,
   ChevronRight,
   Layers,
   Plus,
   Search,
   Trash2,
   UserRound,
+  Users,
   Wrench,
   X,
 } from 'lucide-react'
@@ -25,44 +26,78 @@ import {
 } from '../../components/ui'
 import { useAuth } from '../../lib/auth'
 
-type BedFilter = 'all' | 'available' | 'occupied' | 'reserved' | 'maintenance'
+type FlatFilter = 'all' | 'available' | 'occupied' | 'reserved' | 'maintenance'
+
+const FLAT_TYPES = [
+  { value: 'studio', label: 'Studio' },
+  { value: '1bhk', label: '1 BHK' },
+  { value: '2bhk', label: '2 BHK' },
+  { value: '3bhk', label: '3 BHK' },
+  { value: '4bhk', label: '4 BHK' },
+  { value: 'penthouse', label: 'Penthouse' },
+  { value: 'other', label: 'Other' },
+] as const
+
+const RELATIONS = [
+  { value: 'spouse', label: 'Spouse' },
+  { value: 'child', label: 'Child' },
+  { value: 'parent', label: 'Parent' },
+  { value: 'sibling', label: 'Sibling' },
+  { value: 'relative', label: 'Relative' },
+  { value: 'partner', label: 'Partner' },
+  { value: 'other', label: 'Other' },
+] as const
+
+function relationLabel(value: string) {
+  return RELATIONS.find((r) => r.value === value)?.label || value
+}
 
 const STATUS: Record<
   string,
-  { label: string; bar: string; soft: string; text: string; ring: string }
+  { label: string; bar: string; soft: string; text: string }
 > = {
   available: {
     label: 'Available',
     bar: 'bg-emerald-500',
     soft: 'bg-emerald-50 text-emerald-800 border-emerald-100',
     text: 'text-emerald-700',
-    ring: 'ring-emerald-500/30',
   },
   occupied: {
     label: 'Occupied',
     bar: 'bg-sky-500',
     soft: 'bg-sky-50 text-sky-800 border-sky-100',
     text: 'text-sky-700',
-    ring: 'ring-sky-500/30',
   },
   reserved: {
     label: 'Reserved',
     bar: 'bg-amber-500',
     soft: 'bg-amber-50 text-amber-900 border-amber-100',
     text: 'text-amber-700',
-    ring: 'ring-amber-500/30',
   },
   maintenance: {
     label: 'Maintenance',
     bar: 'bg-rose-400',
     soft: 'bg-rose-50 text-rose-800 border-rose-100',
     text: 'text-rose-700',
-    ring: 'ring-rose-500/30',
   },
 }
 
-function bedName(bed: any) {
-  return bed.currentTenant?.fullName || bed.label || `Bed ${bed.bedNumber}`
+function flatTypeLabel(type: string) {
+  const found = FLAT_TYPES.find((t) => t.value === type)
+  if (found) return found.label
+  // Legacy PG types
+  const legacy: Record<string, string> = {
+    single: 'Studio',
+    double: '1 BHK',
+    triple: '2 BHK',
+    quad: '3 BHK',
+    dorm: 'Other',
+  }
+  return legacy[type] || type
+}
+
+function unitOf(room: any) {
+  return (room.beds || [])[0] || null
 }
 
 export default function RoomsPage() {
@@ -76,36 +111,43 @@ export default function RoomsPage() {
   const [propertyId, setPropertyId] = useState(params.get('propertyId') || '')
   const [q, setQ] = useState('')
   const [qDebounced, setQDebounced] = useState('')
-  const [bedFilter, setBedFilter] = useState<BedFilter>('all')
+  const [flatFilter, setFlatFilter] = useState<FlatFilter>('all')
   const [activeFloor, setActiveFloor] = useState<string>('all')
   const [createOpen, setCreateOpen] = useState(false)
   const [floorOpen, setFloorOpen] = useState(false)
   const [assignOpen, setAssignOpen] = useState(false)
   const [occupiedOpen, setOccupiedOpen] = useState(false)
   const [transferOpen, setTransferOpen] = useState(false)
+  const [householdOpen, setHouseholdOpen] = useState(false)
   const [selectedBed, setSelectedBed] = useState<any>(null)
   const [selectedRoom, setSelectedRoom] = useState<any>(null)
   const [tenants, setTenants] = useState<any[]>([])
   const [transferBedId, setTransferBedId] = useState('')
   const [detail, setDetail] = useState<any>(null)
   const [detailLoading, setDetailLoading] = useState(false)
+  const [householdForm, setHouseholdForm] = useState({
+    fullName: '',
+    phone: '',
+    relation: 'spouse',
+    notes: '',
+  })
   const initialLoad = useRef(true)
-  const [sharingPrices, setSharingPrices] = useState<Record<string, number>>({
-    single: 15000,
-    double: 12000,
-    triple: 10000,
-    quad: 8000,
-    dorm: 6000,
-    other: 9000,
+  const [unitPrices, setUnitPrices] = useState<Record<string, number>>({
+    studio: 12000,
+    '1bhk': 18000,
+    '2bhk': 25000,
+    '3bhk': 35000,
+    '4bhk': 45000,
+    penthouse: 60000,
+    other: 20000,
   })
   const [form, setForm] = useState({
     floorId: '',
     roomNumber: '',
-    capacity: '2',
-    rentAmount: '12000',
-    roomType: 'double',
+    rentAmount: '25000',
+    roomType: '2bhk',
     description: '',
-    amenities: 'Fan, Wardrobe, Study Table',
+    amenities: 'Fan, Wardrobe, Kitchen',
   })
   const [floorForm, setFloorForm] = useState({ name: '', level: '0' })
   const [assignForm, setAssignForm] = useState({
@@ -114,52 +156,42 @@ export default function RoomsPage() {
     rentAmount: '',
   })
 
-  function rentForType(roomType: string, capacity?: string | number) {
+  function rentForType(roomType: string) {
     const type = String(roomType || '').toLowerCase()
-    if (sharingPrices[type] != null) return sharingPrices[type]
-    const cap = Number(capacity) || 0
-    if (cap <= 1) return sharingPrices.single
-    if (cap === 2) return sharingPrices.double
-    if (cap === 3) return sharingPrices.triple
-    if (cap === 4) return sharingPrices.quad
-    if (cap >= 5) return sharingPrices.dorm
-    return sharingPrices.other
+    if (unitPrices[type] != null) return unitPrices[type]
+    return unitPrices['2bhk'] ?? unitPrices.other ?? 25000
   }
 
-  const bedCounts = useMemo(() => {
-    const allBeds = rooms.flatMap((r) => r.beds || [])
+  const flatCounts = useMemo(() => {
+    const units = rooms.map((r) => unitOf(r)).filter(Boolean)
     return {
-      all: allBeds.length,
-      available: allBeds.filter((b: any) => b.status === 'available').length,
-      occupied: allBeds.filter((b: any) => b.status === 'occupied').length,
-      reserved: allBeds.filter((b: any) => b.status === 'reserved').length,
-      maintenance: allBeds.filter((b: any) => b.status === 'maintenance').length,
+      all: units.length,
+      available: units.filter((b: any) => b.status === 'available').length,
+      occupied: units.filter((b: any) => b.status === 'occupied').length,
+      reserved: units.filter((b: any) => b.status === 'reserved').length,
+      maintenance: units.filter((b: any) => b.status === 'maintenance').length,
     }
   }, [rooms])
 
   const visibleRooms = useMemo(() => {
     return rooms.filter((r) => {
       if (activeFloor !== 'all' && r.floor?._id !== activeFloor) return false
-      if (bedFilter === 'all') return true
-      return (r.beds || []).some((b: any) => b.status === bedFilter)
+      if (flatFilter === 'all') return true
+      const unit = unitOf(r)
+      return unit?.status === flatFilter
     })
-  }, [rooms, activeFloor, bedFilter])
+  }, [rooms, activeFloor, flatFilter])
 
   const roomsByFloor = useMemo(() => {
     const map: Record<string, any[]> = {}
     visibleRooms.forEach((r) => {
-      const beds =
-        bedFilter === 'all'
-          ? r.beds || []
-          : (r.beds || []).filter((b: any) => b.status === bedFilter)
       const key = r.floor?._id || 'unknown'
       if (!map[key]) map[key] = []
-      map[key].push({ ...r, beds })
+      map[key].push(r)
     })
     return map
-  }, [visibleRooms, bedFilter])
+  }, [visibleRooms])
 
-  // Debounce search — avoid refetch on every keystroke
   useEffect(() => {
     const t = window.setTimeout(() => setQDebounced(q.trim()), 320)
     return () => window.clearTimeout(t)
@@ -200,14 +232,13 @@ export default function RoomsPage() {
     api
       .get('/settings')
       .then((r) => {
-        const sp = r.data.data?.settings?.sharingPrices
-        if (sp) {
-          setSharingPrices((prev) => ({ ...prev, ...sp }))
+        const prices =
+          r.data.data?.settings?.unitPrices || r.data.data?.settings?.sharingPrices
+        if (prices) {
+          setUnitPrices((prev) => ({ ...prev, ...prices }))
           setForm((f) => ({
             ...f,
-            rentAmount: String(
-              sp[f.roomType] ?? sp.double ?? f.rentAmount
-            ),
+            rentAmount: String(prices[f.roomType] ?? prices['2bhk'] ?? f.rentAmount),
           }))
         }
       })
@@ -250,112 +281,23 @@ export default function RoomsPage() {
     }
   }
 
-  async function createRoom(e: FormEvent) {
+  async function createFlat(e: FormEvent) {
     e.preventDefault()
-    const capacity = Math.max(1, Number(form.capacity) || 1)
     try {
       await api.post('/rooms', {
         propertyId,
         floorId: form.floorId,
         roomNumber: form.roomNumber,
-        capacity,
+        capacity: 1,
         rentAmount: Number(form.rentAmount),
         roomType: form.roomType,
         description: form.description,
         amenities: form.amenities.split(',').map((s) => s.trim()).filter(Boolean),
       })
-      toast.success(`Room created with Bed 1–${capacity}`)
+      toast.success(`Flat ${form.roomNumber} created`)
       setCreateOpen(false)
       await refreshQuiet()
     } catch (err: any) {
-      toast.error(err.message)
-    }
-  }
-
-  async function addBed(roomId: string, opts?: { openSidebar?: boolean }) {
-    if (!isAdmin) return
-    const beforeCount =
-      rooms.find((r) => r._id === roomId)?.beds?.length ||
-      (detail?._id === roomId ? detail.beds?.length : 0) ||
-      0
-    try {
-      const { data } = await api.post(`/rooms/${roomId}/beds`, {})
-      toast.success(data.message || `Bed ${data.data.bedNumber} added`)
-      await refreshQuiet()
-      // 5th bed and beyond → manage from the right sidebar
-      if (opts?.openSidebar || beforeCount >= 4) {
-        await openRoomDetail(roomId)
-      }
-    } catch (err: any) {
-      toast.error(err.message)
-    }
-  }
-
-  function renumberBedsLocal(beds: any[], removeId: string) {
-    return beds
-      .filter((b) => b._id !== removeId)
-      .sort(
-        (a, b) =>
-          (parseInt(String(a.bedNumber), 10) || 0) - (parseInt(String(b.bedNumber), 10) || 0)
-      )
-      .map((b, i) => {
-        const num = String(i + 1)
-        const label =
-          !b.label || /^Bed\s+\d+$/i.test(String(b.label)) ? `Bed ${num}` : b.label
-        return { ...b, bedNumber: num, label }
-      })
-  }
-
-  function patchRoomBeds(roomId: string, nextBeds: any[]) {
-    const stats = {
-      total: nextBeds.length,
-      occupied: nextBeds.filter((b) => b.status === 'occupied').length,
-      available: nextBeds.filter((b) => b.status === 'available').length,
-      reserved: nextBeds.filter((b) => b.status === 'reserved').length,
-      maintenance: nextBeds.filter((b) => b.status === 'maintenance').length,
-    }
-    setRooms((prev) =>
-      prev.map((r) =>
-        r._id === roomId ? { ...r, beds: nextBeds, bedStats: stats, capacity: nextBeds.length } : r
-      )
-    )
-    setDetail((d: any) =>
-      d && d._id === roomId ? { ...d, beds: nextBeds, capacity: nextBeds.length } : d
-    )
-  }
-
-  async function removeBed(bed: any, room: any) {
-    if (!isAdmin) return
-    if (bed.status === 'occupied') {
-      toast.error('Transfer or check out the tenant first')
-      return
-    }
-    if ((room.bedStats?.total || room.beds?.length || 0) <= 1) {
-      toast.error('Each room must keep at least 1 bed')
-      return
-    }
-    if (!window.confirm(`Remove Bed ${bed.bedNumber}? Remaining beds will renumber.`)) return
-
-    const roomId = room._id
-    const prevRooms = rooms
-    const prevDetail = detail
-    const sourceBeds =
-      (detail?._id === roomId ? detail.beds : null) ||
-      rooms.find((r) => r._id === roomId)?.beds ||
-      room.beds ||
-      []
-    // Instant UI update — don't wait for the network
-    patchRoomBeds(roomId, renumberBedsLocal(sourceBeds, bed._id))
-
-    try {
-      const { data } = await api.delete(`/rooms/beds/${bed._id}`)
-      if (data.data?.beds) {
-        patchRoomBeds(roomId, data.data.beds)
-      }
-      toast.success(data.message || 'Bed removed')
-    } catch (err: any) {
-      setRooms(prevRooms)
-      setDetail(prevDetail)
       toast.error(err.message)
     }
   }
@@ -376,8 +318,16 @@ export default function RoomsPage() {
     setAssignOpen(true)
   }
 
-  function onBedClick(bed: any, room: any) {
-    if (!isAdmin) return
+  function onFlatClick(room: any) {
+    if (!isAdmin) {
+      openRoomDetail(room._id)
+      return
+    }
+    const bed = unitOf(room)
+    if (!bed) {
+      toast.error('This flat has no occupancy slot')
+      return
+    }
     setSelectedBed(bed)
     setSelectedRoom(room)
     if (bed.status === 'available') {
@@ -401,7 +351,7 @@ export default function RoomsPage() {
         moveInDate: assignForm.moveInDate,
         rentAmount: Number(assignForm.rentAmount),
       })
-      toast.success('Tenant assigned')
+      toast.success('Tenant assigned to flat')
       setAssignOpen(false)
       await refreshQuiet()
     } catch (err: any) {
@@ -412,13 +362,13 @@ export default function RoomsPage() {
   async function checkoutOccupied() {
     const tenantId = selectedBed?.currentTenant?._id || selectedBed?.currentTenant
     if (!tenantId) {
-      toast.error('No tenant found on this bed')
+      toast.error('No tenant found on this flat')
       return
     }
     if (!window.confirm(`Check out ${selectedBed?.currentTenant?.fullName || 'tenant'}?`)) return
     try {
       await api.post(`/tenants/${tenantId}/checkout`)
-      toast.success('Tenant checked out — bed is available')
+      toast.success('Tenant checked out — flat is available')
       setOccupiedOpen(false)
       await refreshQuiet()
     } catch (err: any) {
@@ -460,12 +410,14 @@ export default function RoomsPage() {
     }
   }
 
-  const availableBedsForTransfer = useMemo(() => {
-    return rooms.flatMap((r) =>
-      (r.beds || [])
-        .filter((b: any) => b.status === 'available' && b._id !== selectedBed?._id)
-        .map((b: any) => ({ ...b, roomNumber: r.roomNumber }))
-    )
+  const availableFlatsForTransfer = useMemo(() => {
+    return rooms
+      .map((r) => {
+        const bed = unitOf(r)
+        if (!bed || bed.status !== 'available' || bed._id === selectedBed?._id) return null
+        return { ...bed, roomNumber: r.roomNumber, roomType: r.roomType }
+      })
+      .filter(Boolean) as any[]
   }, [rooms, selectedBed])
 
   async function openRoomDetail(id: string) {
@@ -480,20 +432,73 @@ export default function RoomsPage() {
     }
   }
 
+  function openAddHousehold(room: any) {
+    setSelectedRoom(room)
+    setHouseholdForm({ fullName: '', phone: '', relation: 'spouse', notes: '' })
+    setHouseholdOpen(true)
+  }
+
+  async function addHouseholdMember(e: FormEvent) {
+    e.preventDefault()
+    if (!selectedRoom?._id) return
+    try {
+      await api.post(`/household/rooms/${selectedRoom._id}`, {
+        fullName: householdForm.fullName.trim(),
+        phone: householdForm.phone.trim(),
+        relation: householdForm.relation,
+        notes: householdForm.notes.trim(),
+      })
+      toast.success('Resident added to flat')
+      setHouseholdOpen(false)
+      await refreshQuiet()
+      if (detail?._id === selectedRoom._id) {
+        await openRoomDetail(selectedRoom._id)
+      }
+    } catch (err: any) {
+      toast.error(err.message)
+    }
+  }
+
+  async function removeHouseholdMember(memberId: string, roomId?: string) {
+    if (!window.confirm('Remove this resident from the flat?')) return
+    try {
+      await api.delete(`/household/${memberId}`)
+      toast.success('Resident removed')
+      await refreshQuiet()
+      const id = roomId || detail?._id || selectedRoom?._id
+      if (id) {
+        setSelectedRoom((prev: any) => {
+          if (!prev || prev._id !== id) return prev
+          return {
+            ...prev,
+            household: (prev.household || []).filter((m: any) => m._id !== memberId),
+            householdCount: Math.max(0, (prev.householdCount || 1) - 1),
+          }
+        })
+        if (detail?._id === id) {
+          await openRoomDetail(id)
+        }
+      }
+    } catch (err: any) {
+      toast.error(err.message)
+    }
+  }
+
   const selectedProperty = properties.find((p) => p._id === propertyId)
   const occupancyPct =
-    bedCounts.all > 0 ? Math.round((bedCounts.occupied / bedCounts.all) * 100) : 0
+    flatCounts.all > 0 ? Math.round((flatCounts.occupied / flatCounts.all) * 100) : 0
+  const detailUnit = detail ? unitOf(detail) : null
+  const detailStatus = detailUnit ? STATUS[detailUnit.status] || STATUS.available : null
 
   return (
     <div className="mx-auto max-w-6xl">
-      {/* Header */}
       <div className="mb-5 flex flex-wrap items-end gap-3">
         <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral">
             Operations
           </p>
           <h1 className="font-display text-[30px] leading-none tracking-tight text-text-primary">
-            Rooms & beds
+            Flats
           </h1>
         </div>
 
@@ -520,7 +525,7 @@ export default function RoomsPage() {
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
-              placeholder="Room #"
+              placeholder="Flat #"
               className="h-10 w-28 rounded-lg border border-border bg-white/80 pl-8 pr-3 text-sm outline-none transition focus:border-primary"
             />
           </div>
@@ -537,36 +542,35 @@ export default function RoomsPage() {
                     ...f,
                     floorId: floors[0]?._id || '',
                     rentAmount: String(
-                      rentForType(f.roomType, f.capacity) ||
+                      rentForType(f.roomType) ||
                         selectedProperty?.defaultRentAmount ||
-                        12000
+                        25000
                     ),
                   }))
                   setCreateOpen(true)
                 }}
               >
                 <Plus size={14} />
-                Room
+                Flat
               </Button>
             </>
           )}
         </div>
       </div>
 
-      {/* Compact occupancy strip — Linear/Stripe style */}
       {!loading && (
         <div className="mb-5 overflow-hidden rounded-2xl border border-border bg-gradient-to-br from-white via-[#FFFCFA] to-stone-50">
           <div className="flex flex-wrap items-center gap-4 px-4 py-3.5 sm:px-5">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <BedDouble size={18} />
+                <Building2 size={18} />
               </div>
               <div>
                 <div className="text-xs text-text-secondary">Occupancy</div>
                 <div className="text-lg font-semibold tabular-nums leading-none text-text-primary">
                   {occupancyPct}%
                   <span className="ml-1.5 text-xs font-normal text-neutral">
-                    {bedCounts.occupied}/{bedCounts.all} beds
+                    {flatCounts.occupied}/{flatCounts.all} flats
                   </span>
                 </div>
               </div>
@@ -584,13 +588,13 @@ export default function RoomsPage() {
                   { key: 'maintenance', label: 'Maint.' },
                 ] as const
               ).map((f) => {
-                const active = bedFilter === f.key
-                const count = bedCounts[f.key]
+                const active = flatFilter === f.key
+                const count = flatCounts[f.key]
                 return (
                   <button
                     key={f.key}
                     type="button"
-                    onClick={() => setBedFilter(f.key)}
+                    onClick={() => setFlatFilter(f.key)}
                     className={`inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-xs font-semibold transition ${
                       active
                         ? 'bg-text-primary text-white'
@@ -612,23 +616,23 @@ export default function RoomsPage() {
           </div>
 
           <div className="flex h-1.5 w-full overflow-hidden bg-stone-100">
-            {bedCounts.all > 0 && (
+            {flatCounts.all > 0 && (
               <>
                 <div
                   className="bg-sky-500 transition-all"
-                  style={{ width: `${(bedCounts.occupied / bedCounts.all) * 100}%` }}
+                  style={{ width: `${(flatCounts.occupied / flatCounts.all) * 100}%` }}
                 />
                 <div
                   className="bg-amber-400 transition-all"
-                  style={{ width: `${(bedCounts.reserved / bedCounts.all) * 100}%` }}
+                  style={{ width: `${(flatCounts.reserved / flatCounts.all) * 100}%` }}
                 />
                 <div
                   className="bg-rose-400 transition-all"
-                  style={{ width: `${(bedCounts.maintenance / bedCounts.all) * 100}%` }}
+                  style={{ width: `${(flatCounts.maintenance / flatCounts.all) * 100}%` }}
                 />
                 <div
                   className="bg-emerald-400 transition-all"
-                  style={{ width: `${(bedCounts.available / bedCounts.all) * 100}%` }}
+                  style={{ width: `${(flatCounts.available / flatCounts.all) * 100}%` }}
                 />
               </>
             )}
@@ -636,7 +640,6 @@ export default function RoomsPage() {
         </div>
       )}
 
-      {/* Floor tabs */}
       {!loading && floors.length > 0 && (
         <div className="mb-4 flex gap-1 overflow-x-auto pb-1">
           <button
@@ -670,13 +673,13 @@ export default function RoomsPage() {
       {loading ? (
         <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-[232px] rounded-2xl" />
+            <Skeleton key={i} className="h-[168px] rounded-2xl" />
           ))}
         </div>
       ) : !rooms.length ? (
         <EmptyState
-          title="No rooms yet"
-          description="Add a floor and room, or set up the full layout from Properties."
+          title="No flats yet"
+          description="Add a floor and flat, or set up the full building from Properties."
         />
       ) : visibleRooms.length === 0 ? (
         <EmptyState
@@ -686,7 +689,7 @@ export default function RoomsPage() {
             <Button
               variant="secondary"
               onClick={() => {
-                setBedFilter('all')
+                setFlatFilter('all')
                 setActiveFloor('all')
               }}
             >
@@ -706,36 +709,33 @@ export default function RoomsPage() {
                     <h2 className="text-[13px] font-semibold tracking-wide text-text-primary">
                       {floor.name}
                     </h2>
-                    <span className="text-xs text-neutral">{floorRooms.length} rooms</span>
+                    <span className="text-xs text-neutral">{floorRooms.length} flats</span>
                     <div className="h-px flex-1 bg-border/80" />
                   </div>
 
-                  {/* Fixed card size for ≤4 beds; 5th+ opens sidebar via “+N more” */}
                   <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
                     {floorRooms.map((room) => {
-                      const allBeds = room.beds || []
-                      const occupied = allBeds.filter((b: any) => b.status === 'occupied').length
-                      const total = room.bedStats?.total || allBeds.length
-                      const free = allBeds.filter((b: any) => b.status === 'available').length
-                      const overflow = allBeds.length > 4
-                      // Fit exactly 4 rows: 4 beds, or 3 beds + “+N more”
-                      const visibleBeds = overflow ? allBeds.slice(0, 3) : allBeds
-                      const moreCount = overflow ? allBeds.length - 3 : 0
+                      const unit = unitOf(room)
+                      const st = STATUS[unit?.status || 'available'] || STATUS.available
+                      const tenantName = unit?.currentTenant?.fullName
+                      const household = room.household || []
+                      const peopleCount =
+                        (tenantName ? 1 : 0) + (room.householdCount ?? household.length)
 
                       return (
                         <article
                           key={room._id}
-                          className="group flex h-[232px] flex-col rounded-2xl border border-border bg-white transition hover:border-primary/35 hover:shadow-[0_8px_24px_-12px_rgba(28,25,23,0.18)]"
+                          className="group flex flex-col rounded-2xl border border-border bg-white transition hover:border-primary/35 hover:shadow-[0_8px_24px_-12px_rgba(28,25,23,0.18)]"
                         >
                           <button
                             type="button"
                             onClick={() => openRoomDetail(room._id)}
-                            className="flex w-full shrink-0 items-start justify-between gap-2 px-3.5 pt-3.5 text-left"
+                            className="flex w-full items-start justify-between gap-2 px-3.5 pt-3.5 text-left"
                           >
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-[15px] font-semibold text-text-primary">
-                                  Room {room.roomNumber}
+                                  Flat {room.roomNumber}
                                 </span>
                                 <ChevronRight
                                   size={14}
@@ -743,104 +743,53 @@ export default function RoomsPage() {
                                 />
                               </div>
                               <div className="mt-0.5 flex items-center gap-2 text-[11px] text-text-secondary">
-                                <span className="capitalize">{room.roomType}</span>
+                                <span>{flatTypeLabel(room.roomType)}</span>
                                 <span className="text-border">·</span>
                                 <span className="tabular-nums">
-                                  {occupied}/{total} filled
+                                  {formatINR(room.rentAmount)}/mo
                                 </span>
-                                {free > 0 && (
+                                {peopleCount > 0 && (
                                   <>
                                     <span className="text-border">·</span>
-                                    <span className="text-emerald-600">{free} free</span>
+                                    <span className="inline-flex items-center gap-1">
+                                      <Users size={11} />
+                                      {peopleCount}
+                                    </span>
                                   </>
                                 )}
                               </div>
                             </div>
-                            {isAdmin && (
-                              <span
-                                role="button"
-                                tabIndex={0}
-                                title={
-                                  allBeds.length >= 4
-                                    ? 'Add bed (opens panel)'
-                                    : 'Add bed'
-                                }
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  // 5th+ bed → add and open right sidebar
-                                  addBed(room._id, {
-                                    openSidebar: allBeds.length >= 4,
-                                  })
-                                }}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter') {
-                                    e.stopPropagation()
-                                    addBed(room._id, {
-                                      openSidebar: allBeds.length >= 4,
-                                    })
-                                  }
-                                }}
-                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-border text-text-secondary transition hover:border-primary/40 hover:text-primary"
-                              >
-                                <Plus size={14} />
-                              </span>
-                            )}
                           </button>
 
-                          <div className="mx-3.5 mt-2.5 h-1 shrink-0 overflow-hidden rounded-full bg-stone-100">
-                            <div
-                              className="h-full rounded-full bg-sky-500 transition-all"
-                              style={{
-                                width: total ? `${(occupied / total) * 100}%` : '0%',
-                              }}
-                            />
+                          <div className="mx-3.5 mt-3">
+                            <button
+                              type="button"
+                              onClick={() => onFlatClick(room)}
+                              className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left transition hover:brightness-[0.98] ${st.soft}`}
+                            >
+                              <span className={`h-2 w-2 shrink-0 rounded-full ${st.bar}`} />
+                              <div className="min-w-0 flex-1">
+                                <div className="truncate text-sm font-semibold">
+                                  {tenantName || st.label}
+                                </div>
+                                <div className={`mt-0.5 text-[11px] ${st.text}`}>
+                                  {tenantName
+                                    ? household.length
+                                      ? `Primary · +${household.length} resident${household.length > 1 ? 's' : ''}`
+                                      : 'Primary tenant'
+                                    : 'Tap to manage'}
+                                </div>
+                              </div>
+                              {unit?.status === 'occupied' ? (
+                                <UserRound size={16} className="shrink-0 opacity-70" />
+                              ) : unit?.status === 'maintenance' ? (
+                                <Wrench size={16} className="shrink-0 opacity-70" />
+                              ) : null}
+                            </button>
                           </div>
 
-                          {/* Exactly 4 row slots — no clipping, no scrollbar */}
-                          <div className="mt-2.5 grid grid-rows-4 gap-1 px-3.5 pb-3.5">
-                            {visibleBeds.map((bed: any) => {
-                              const st = STATUS[bed.status] || STATUS.available
-                              return (
-                                <div
-                                  key={bed._id}
-                                  className={`flex h-8 w-full items-center gap-2 rounded-lg border px-2 ${st.soft}`}
-                                >
-                                  <button
-                                    type="button"
-                                    title={st.label}
-                                    onClick={() => onBedClick(bed, room)}
-                                    className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                                  >
-                                    <span
-                                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${st.bar}`}
-                                    />
-                                    <span className="min-w-0 flex-1 truncate text-[11px] font-semibold">
-                                      {bedName(bed)}
-                                    </span>
-                                  </button>
-                                  {isAdmin && (
-                                    <button
-                                      type="button"
-                                      title="Delete bed"
-                                      onClick={() => removeBed(bed, room)}
-                                      className="inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-current/50 transition hover:bg-black/5 hover:text-current"
-                                    >
-                                      <Trash2 size={11} />
-                                    </button>
-                                  )}
-                                </div>
-                              )
-                            })}
-                            {moreCount > 0 && (
-                              <button
-                                type="button"
-                                onClick={() => openRoomDetail(room._id)}
-                                className="flex h-8 w-full items-center justify-between rounded-lg border border-dashed border-primary/25 bg-orange-50/70 px-2 text-[11px] font-semibold text-primary transition hover:border-primary/50 hover:bg-orange-50"
-                              >
-                                <span>+{moreCount} more beds</span>
-                                <ChevronRight size={12} />
-                              </button>
-                            )}
+                          <div className="px-3.5 pb-3.5 pt-2 text-[11px] text-neutral">
+                            {(room.amenities || []).slice(0, 3).join(' · ') || 'No amenities listed'}
                           </div>
                         </article>
                       )
@@ -853,7 +802,6 @@ export default function RoomsPage() {
         </div>
       )}
 
-      {/* Room detail — right sidebar */}
       {(detail || detailLoading) && (
         <div className="fixed inset-0 z-50 flex justify-end">
           <button
@@ -868,14 +816,14 @@ export default function RoomsPage() {
               <div className="relative flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-neutral">
-                    {detail?.floor?.name || 'Room details'}
+                    {detail?.floor?.name || 'Flat details'}
                   </p>
                   <h3 className="mt-1 font-display text-[28px] leading-none tracking-tight text-text-primary">
-                    {detail ? `Room ${detail.roomNumber}` : 'Loading…'}
+                    {detail ? `Flat ${detail.roomNumber}` : 'Loading…'}
                   </h3>
                   {detail && (
-                    <p className="mt-1.5 text-sm capitalize text-text-secondary">
-                      {detail.roomType} · {formatINR(detail.rentAmount)}/mo
+                    <p className="mt-1.5 text-sm text-text-secondary">
+                      {flatTypeLabel(detail.roomType)} · {formatINR(detail.rentAmount)}/mo
                     </p>
                   )}
                 </div>
@@ -888,39 +836,28 @@ export default function RoomsPage() {
                 </button>
               </div>
 
-              {detail && (
-                <div className="relative mt-4 grid grid-cols-3 gap-2">
-                  {[
-                    {
-                      label: 'Beds',
-                      value: detail.beds?.length || 0,
-                      tone: 'text-text-primary',
-                    },
-                    {
-                      label: 'Taken',
-                      value: (detail.beds || []).filter((b: any) => b.status === 'occupied')
-                        .length,
-                      tone: 'text-sky-700',
-                    },
-                    {
-                      label: 'Free',
-                      value: (detail.beds || []).filter((b: any) => b.status === 'available')
-                        .length,
-                      tone: 'text-emerald-700',
-                    },
-                  ].map((s) => (
-                    <div
-                      key={s.label}
-                      className="rounded-xl border border-border bg-[#FFFCFA] px-3 py-2.5"
-                    >
-                      <div className="text-[10px] font-semibold uppercase tracking-wide text-neutral">
-                        {s.label}
+              {detail && detailStatus && (
+                <div className="relative mt-4">
+                  <button
+                    type="button"
+                    disabled={!isAdmin}
+                    onClick={() => {
+                      if (!detailUnit) return
+                      setDetail(null)
+                      onFlatClick(detail)
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-xl border px-3 py-3 text-left ${detailStatus.soft}`}
+                  >
+                    <span className={`h-2 w-2 rounded-full ${detailStatus.bar}`} />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-semibold">
+                        {detailUnit?.currentTenant?.fullName || detailStatus.label}
                       </div>
-                      <div className={`mt-0.5 text-xl font-semibold tabular-nums ${s.tone}`}>
-                        {s.value}
+                      <div className={`text-[11px] ${detailStatus.text}`}>
+                        {isAdmin ? 'Tap to assign, transfer, or check out' : detailStatus.label}
                       </div>
                     </div>
-                  ))}
+                  </button>
                 </div>
               )}
             </div>
@@ -953,72 +890,69 @@ export default function RoomsPage() {
                     </div>
                   )}
 
-                  <div>
-                    <div className="mb-3 flex items-center justify-between">
-                      <h4 className="text-sm font-semibold text-text-primary">All beds</h4>
-                      <span className="text-xs text-neutral">
-                        Tap a bed to assign or manage
-                      </span>
-                    </div>
-                    <div className="space-y-2">
-                      {(detail.beds || []).map((bed: any) => {
-                        const st = STATUS[bed.status] || STATUS.available
-                        return (
-                          <div
-                            key={bed._id}
-                            className="rounded-2xl border border-border bg-white p-3 shadow-[0_1px_0_rgba(28,25,23,0.04)] transition hover:border-primary/25"
+                  {(detail.primaryTenant || detailUnit?.currentTenant || (detail.household || []).length > 0) && (
+                    <div>
+                      <div className="mb-3 flex items-center justify-between gap-2">
+                        <h4 className="text-sm font-semibold text-text-primary">Who lives here</h4>
+                        {isAdmin && (detail.primaryTenant || detailUnit?.currentTenant) && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => openAddHousehold(detail)}
                           >
-                            <div className="flex items-center gap-3">
-                              <div
-                                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${st.soft}`}
-                              >
-                                {bed.status === 'occupied' ? (
-                                  <UserRound size={15} />
-                                ) : bed.status === 'maintenance' ? (
-                                  <Wrench size={15} />
-                                ) : (
-                                  <BedDouble size={15} />
-                                )}
+                            <Plus size={14} />
+                            Add
+                          </Button>
+                        )}
+                      </div>
+                      <div className="space-y-2">
+                        {(detail.primaryTenant || detailUnit?.currentTenant) && (
+                          <div className="rounded-2xl border border-border bg-white px-3.5 py-3 text-sm">
+                            <div className="font-semibold text-text-primary">
+                              {(detail.primaryTenant || detailUnit?.currentTenant)?.fullName}
+                            </div>
+                            <div className="mt-0.5 text-xs text-text-secondary">
+                              Primary tenant · pays rent
+                              {(detail.primaryTenant || detailUnit?.currentTenant)?.phone
+                                ? ` · ${(detail.primaryTenant || detailUnit?.currentTenant).phone}`
+                                : ''}
+                            </div>
+                          </div>
+                        )}
+                        {(detail.household || []).map((m: any) => (
+                          <div
+                            key={m._id}
+                            className="flex items-start gap-2 rounded-2xl border border-border bg-white px-3.5 py-3 text-sm"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="font-semibold text-text-primary">{m.fullName}</div>
+                              <div className="mt-0.5 text-xs text-text-secondary">
+                                {relationLabel(m.relation)}
+                                {m.phone ? ` · ${m.phone}` : ''}
                               </div>
+                            </div>
+                            {isAdmin && (
                               <button
                                 type="button"
-                                className="min-w-0 flex-1 text-left"
-                                onClick={() => {
-                                  setDetail(null)
-                                  onBedClick(bed, detail)
-                                }}
+                                title="Remove resident"
+                                onClick={() => removeHouseholdMember(m._id, detail._id)}
+                                className="rounded-lg p-2 text-neutral transition hover:bg-rose-50 hover:text-rose-600"
                               >
-                                <div className="truncate text-sm font-semibold text-text-primary">
-                                  {bedName(bed)}
-                                </div>
-                                <div className="mt-0.5 flex items-center gap-1.5 text-[11px]">
-                                  <span className={`h-1.5 w-1.5 rounded-full ${st.bar}`} />
-                                  <span className={st.text}>{st.label}</span>
-                                  <span className="text-border">·</span>
-                                  <span className="text-neutral">Bed {bed.bedNumber}</span>
-                                </div>
+                                <Trash2 size={14} />
                               </button>
-                              {isAdmin && (
-                                <button
-                                  type="button"
-                                  title="Delete bed"
-                                  onClick={() => removeBed(bed, detail)}
-                                  className="rounded-lg p-2 text-neutral transition hover:bg-rose-50 hover:text-rose-600"
-                                >
-                                  <Trash2 size={14} />
-                                </button>
-                              )}
-                            </div>
-                            {bed.currentTenant?.phone && (
-                              <div className="mt-2 border-t border-border/70 pt-2 pl-12 text-[11px] text-text-secondary">
-                                {bed.currentTenant.phone}
-                              </div>
                             )}
                           </div>
-                        )
-                      })}
+                        ))}
+                        {!detail.primaryTenant &&
+                          !detailUnit?.currentTenant &&
+                          !(detail.household || []).length && (
+                            <p className="rounded-2xl border border-dashed border-border px-3 py-6 text-center text-sm text-text-secondary">
+                              No one assigned yet.
+                            </p>
+                          )}
+                      </div>
                     </div>
-                  </div>
+                  )}
 
                   <div>
                     <h4 className="mb-3 text-sm font-semibold text-text-primary">
@@ -1034,7 +968,6 @@ export default function RoomsPage() {
                             {h.tenant?.fullName}
                           </div>
                           <div className="mt-0.5 text-xs text-text-secondary">
-                            Bed {h.bed?.bedNumber} ·{' '}
                             {new Date(h.moveInDate).toLocaleDateString('en-IN')}
                             {h.moveOutDate
                               ? ` → ${new Date(h.moveOutDate).toLocaleDateString('en-IN')}`
@@ -1052,15 +985,6 @@ export default function RoomsPage() {
                 </div>
               ) : null}
             </div>
-
-            {isAdmin && detail && (
-              <div className="border-t border-border bg-white px-5 py-4">
-                <Button className="w-full" onClick={() => addBed(detail._id)}>
-                  <Plus size={16} />
-                  Add another bed
-                </Button>
-              </div>
-            )}
           </aside>
         </div>
       )}
@@ -1086,8 +1010,8 @@ export default function RoomsPage() {
         </form>
       </Modal>
 
-      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Add room" wide>
-        <form className="grid gap-4 md:grid-cols-2" onSubmit={createRoom}>
+      <Modal open={createOpen} onClose={() => setCreateOpen(false)} title="Add flat" wide>
+        <form className="grid gap-4 md:grid-cols-2" onSubmit={createFlat}>
           <Select
             label="Floor"
             value={form.floorId}
@@ -1102,7 +1026,7 @@ export default function RoomsPage() {
             ))}
           </Select>
           <Input
-            label="Room number"
+            label="Flat number"
             value={form.roomNumber}
             onChange={(e) => setForm({ ...form, roomNumber: e.target.value })}
             required
@@ -1112,47 +1036,21 @@ export default function RoomsPage() {
             value={form.roomType}
             onChange={(e) => {
               const roomType = e.target.value
-              const capacity =
-                roomType === 'single'
-                  ? '1'
-                  : roomType === 'double'
-                    ? '2'
-                    : roomType === 'triple'
-                      ? '3'
-                      : roomType === 'quad'
-                        ? '4'
-                        : form.capacity
               setForm({
                 ...form,
                 roomType,
-                capacity,
-                rentAmount: String(rentForType(roomType, capacity)),
+                rentAmount: String(rentForType(roomType)),
               })
             }}
           >
-            <option value="single">1 sharing (single)</option>
-            <option value="double">2 sharing</option>
-            <option value="triple">3 sharing</option>
-            <option value="quad">4 sharing</option>
-            <option value="dorm">5+ / dorm</option>
+            {FLAT_TYPES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
           </Select>
           <Input
-            label="Beds (min 1)"
-            type="number"
-            min={1}
-            value={form.capacity}
-            onChange={(e) => {
-              const capacity = e.target.value
-              setForm({
-                ...form,
-                capacity,
-                rentAmount: String(rentForType(form.roomType, capacity)),
-              })
-            }}
-            required
-          />
-          <Input
-            label="Rent / bed (from Settings → Bed pricing)"
+            label="Rent / flat (from Settings → Flat pricing)"
             type="number"
             value={form.rentAmount}
             onChange={(e) => setForm({ ...form, rentAmount: e.target.value })}
@@ -1172,27 +1070,69 @@ export default function RoomsPage() {
           </div>
           <div className="md:col-span-2">
             <Button type="submit" className="w-full">
-              Create room & beds
+              Create flat
             </Button>
           </div>
         </form>
       </Modal>
 
-      <Modal open={occupiedOpen} onClose={() => setOccupiedOpen(false)} title="Occupied bed">
+      <Modal open={occupiedOpen} onClose={() => setOccupiedOpen(false)} title="Occupied flat">
         <div className="space-y-4">
           <div className="rounded-xl border border-border bg-stone-50 px-3 py-3 text-sm">
             <div className="font-semibold text-text-primary">
-              Room {selectedRoom?.roomNumber} · Bed {selectedBed?.bedNumber}
+              Flat {selectedRoom?.roomNumber}
             </div>
             <div className="mt-1 text-text-secondary">
-              Tenant: {selectedBed?.currentTenant?.fullName || 'Unknown'}
+              Primary: {selectedBed?.currentTenant?.fullName || 'Unknown'}
             </div>
             {selectedBed?.currentTenant?.phone && (
               <div className="text-text-secondary">{selectedBed.currentTenant.phone}</div>
             )}
           </div>
+
+          {(selectedRoom?.household || []).length > 0 && (
+            <div className="space-y-2">
+              <div className="text-sm font-semibold text-text-primary">Also living here</div>
+              {(selectedRoom.household || []).map((m: any) => (
+                <div
+                  key={m._id}
+                  className="flex items-center justify-between rounded-lg border border-border bg-white px-3 py-2 text-sm"
+                >
+                  <div>
+                    <div className="font-semibold">{m.fullName}</div>
+                    <div className="text-xs text-text-secondary">{relationLabel(m.relation)}</div>
+                  </div>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => removeHouseholdMember(m._id, selectedRoom._id)}
+                      className="rounded-lg p-1.5 text-neutral hover:bg-rose-50 hover:text-rose-600"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {isAdmin && (
+            <Button
+              type="button"
+              variant="secondary"
+              className="w-full"
+              onClick={() => {
+                setOccupiedOpen(false)
+                openAddHousehold(selectedRoom)
+              }}
+            >
+              <Plus size={14} />
+              Add household member
+            </Button>
+          )}
+
           <p className="text-sm text-text-secondary">
-            Transfer the tenant or check them out to free this bed.
+            Transfer or check out the primary tenant. Checkout also clears co-residents.
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button type="button" className="flex-1" onClick={openTransfer}>
@@ -1208,17 +1148,55 @@ export default function RoomsPage() {
         </div>
       </Modal>
 
+      <Modal open={householdOpen} onClose={() => setHouseholdOpen(false)} title="Add household member">
+        <form className="space-y-4" onSubmit={addHouseholdMember}>
+          <p className="text-sm text-text-secondary">
+            Co-resident on Flat {selectedRoom?.roomNumber}. They won&apos;t get a login or rent bill —
+            only the primary tenant does.
+          </p>
+          <Input
+            label="Full name"
+            value={householdForm.fullName}
+            onChange={(e) => setHouseholdForm({ ...householdForm, fullName: e.target.value })}
+            required
+          />
+          <Input
+            label="Phone (optional)"
+            value={householdForm.phone}
+            onChange={(e) => setHouseholdForm({ ...householdForm, phone: e.target.value })}
+          />
+          <Select
+            label="Relation"
+            value={householdForm.relation}
+            onChange={(e) => setHouseholdForm({ ...householdForm, relation: e.target.value })}
+          >
+            {RELATIONS.map((r) => (
+              <option key={r.value} value={r.value}>
+                {r.label}
+              </option>
+            ))}
+          </Select>
+          <Textarea
+            label="Notes (optional)"
+            value={householdForm.notes}
+            onChange={(e) => setHouseholdForm({ ...householdForm, notes: e.target.value })}
+          />
+          <Button type="submit" className="w-full">
+            Add to flat
+          </Button>
+        </form>
+      </Modal>
+
       <Modal open={transferOpen} onClose={() => setTransferOpen(false)} title="Transfer tenant">
         <form className="space-y-4" onSubmit={transferTenant}>
           <p className="text-sm text-text-secondary">
-            Move {selectedBed?.currentTenant?.fullName} from Room {selectedRoom?.roomNumber} · Bed{' '}
-            {selectedBed?.bedNumber}
+            Move {selectedBed?.currentTenant?.fullName} from Flat {selectedRoom?.roomNumber}
           </p>
           <div>
-            <div className="mb-1.5 text-sm font-semibold text-text-primary">New available bed</div>
-            {availableBedsForTransfer.length ? (
+            <div className="mb-1.5 text-sm font-semibold text-text-primary">New available flat</div>
+            {availableFlatsForTransfer.length ? (
               <div className="max-h-52 overflow-y-auto rounded-lg border border-border bg-white">
-                {availableBedsForTransfer.map((b, i) => {
+                {availableFlatsForTransfer.map((b, i) => {
                   const active = transferBedId === b._id
                   return (
                     <button
@@ -1233,13 +1211,13 @@ export default function RoomsPage() {
                           : 'text-text-primary hover:bg-stone-50'
                       }`}
                     >
-                      Room {b.roomNumber} · Bed {b.bedNumber}
+                      Flat {b.roomNumber} · {flatTypeLabel(b.roomType)}
                     </button>
                   )
                 })}
               </div>
             ) : (
-              <p className="text-sm text-error">No available beds to transfer into.</p>
+              <p className="text-sm text-error">No available flats to transfer into.</p>
             )}
           </div>
           <Button type="submit" className="w-full" disabled={!transferBedId}>
@@ -1251,7 +1229,7 @@ export default function RoomsPage() {
       <Modal open={assignOpen} onClose={() => setAssignOpen(false)} title="Assign tenant">
         <form className="space-y-4" onSubmit={assignTenant}>
           <p className="text-sm text-text-secondary">
-            Room {selectedRoom?.roomNumber} · Bed {selectedBed?.bedNumber}
+            Flat {selectedRoom?.roomNumber} · {flatTypeLabel(selectedRoom?.roomType || '')}
           </p>
           <Select
             label="Tenant"
@@ -1281,7 +1259,7 @@ export default function RoomsPage() {
             required
           />
           <Button type="submit" className="w-full">
-            Assign bed
+            Assign flat
           </Button>
         </form>
       </Modal>

@@ -36,12 +36,13 @@ type ChatbotForm = {
   hasApiKey?: boolean
 }
 
-type SharingPricesForm = {
-  single: string
-  double: string
-  triple: string
-  quad: string
-  dorm: string
+type UnitPricesForm = {
+  studio: string
+  '1bhk': string
+  '2bhk': string
+  '3bhk': string
+  '4bhk': string
+  penthouse: string
   other: string
 }
 
@@ -60,8 +61,8 @@ type SettingsForm = {
   ticketCategories: string
   mail: MailForm
   chatbot: ChatbotForm
-  sharingPrices: SharingPricesForm
-  applySharingPrices: boolean
+  unitPrices: UnitPricesForm
+  applyUnitPrices: boolean
 }
 
 type TabId = 'organization' | 'defaults' | 'pricing' | 'email' | 'chatbot' | 'account'
@@ -69,18 +70,19 @@ type TabId = 'organization' | 'defaults' | 'pricing' | 'email' | 'chatbot' | 'ac
 const TABS: { id: TabId; label: string; icon: typeof Building2 }[] = [
   { id: 'organization', label: 'Organization', icon: Building2 },
   { id: 'defaults', label: 'Defaults', icon: SlidersHorizontal },
-  { id: 'pricing', label: 'Bed pricing', icon: IndianRupee },
+  { id: 'pricing', label: 'Flat pricing', icon: IndianRupee },
   { id: 'email', label: 'Email / SMTP', icon: Mail },
   { id: 'chatbot', label: 'AI Chatbot', icon: Bot },
   { id: 'account', label: 'Account', icon: UserRound },
 ]
 
-const SHARING_FIELDS: { key: keyof SharingPricesForm; label: string; hint: string }[] = [
-  { key: 'single', label: '1 sharing (single)', hint: '1 bed per room' },
-  { key: 'double', label: '2 sharing', hint: '2 beds per room' },
-  { key: 'triple', label: '3 sharing', hint: '3 beds per room' },
-  { key: 'quad', label: '4 sharing', hint: '4 beds per room' },
-  { key: 'dorm', label: '5+ / dorm', hint: '5 or more beds' },
+const UNIT_PRICE_FIELDS: { key: keyof UnitPricesForm; label: string; hint: string }[] = [
+  { key: 'studio', label: 'Studio', hint: 'Studio apartment' },
+  { key: '1bhk', label: '1 BHK', hint: '1 bedroom' },
+  { key: '2bhk', label: '2 BHK', hint: '2 bedrooms' },
+  { key: '3bhk', label: '3 BHK', hint: '3 bedrooms' },
+  { key: '4bhk', label: '4 BHK', hint: '4 bedrooms' },
+  { key: 'penthouse', label: 'Penthouse', hint: 'Penthouse unit' },
   { key: 'other', label: 'Other', hint: 'Fallback type' },
 ]
 
@@ -91,7 +93,7 @@ const empty: SettingsForm = {
   address: '',
   city: '',
   state: '',
-  appName: 'Has Tracker',
+  appName: 'Cozy Nest Stays',
   defaultRentDueDay: '5',
   currency: 'INR',
   timezone: 'Asia/Kolkata',
@@ -113,15 +115,16 @@ const empty: SettingsForm = {
     model: '',
     apiKey: '',
   },
-  sharingPrices: {
-    single: '15000',
-    double: '12000',
-    triple: '10000',
-    quad: '8000',
-    dorm: '6000',
-    other: '9000',
+  unitPrices: {
+    studio: '12000',
+    '1bhk': '18000',
+    '2bhk': '25000',
+    '3bhk': '35000',
+    '4bhk': '45000',
+    penthouse: '60000',
+    other: '20000',
   },
-  applySharingPrices: true,
+  applyUnitPrices: true,
 }
 
 export default function SettingsPage() {
@@ -142,7 +145,7 @@ export default function SettingsPage() {
       const s = d.settings || {}
       const m = s.mail || {}
       const c = s.chatbot || {}
-      const sp = s.sharingPrices || {}
+      const up = s.unitPrices || s.sharingPrices || {}
       setForm({
         name: d.name || '',
         email: d.email || '',
@@ -150,7 +153,7 @@ export default function SettingsPage() {
         address: d.address || '',
         city: d.city || '',
         state: d.state || '',
-        appName: s.appName || d.name || 'Has Tracker',
+        appName: s.appName || d.name || 'Cozy Nest Stays',
         defaultRentDueDay: String(s.defaultRentDueDay ?? 5),
         currency: s.currency || 'INR',
         timezone: s.timezone || 'Asia/Kolkata',
@@ -174,15 +177,16 @@ export default function SettingsPage() {
           apiKey: c.hasApiKey ? '********' : '',
           hasApiKey: Boolean(c.hasApiKey),
         },
-        sharingPrices: {
-          single: String(sp.single ?? 15000),
-          double: String(sp.double ?? 12000),
-          triple: String(sp.triple ?? 10000),
-          quad: String(sp.quad ?? 8000),
-          dorm: String(sp.dorm ?? 6000),
-          other: String(sp.other ?? 9000),
+        unitPrices: {
+          studio: String(up.studio ?? up.single ?? 12000),
+          '1bhk': String(up['1bhk'] ?? up.double ?? 18000),
+          '2bhk': String(up['2bhk'] ?? up.triple ?? 25000),
+          '3bhk': String(up['3bhk'] ?? up.quad ?? 35000),
+          '4bhk': String(up['4bhk'] ?? 45000),
+          penthouse: String(up.penthouse ?? 60000),
+          other: String(up.other ?? up.dorm ?? 20000),
         },
-        applySharingPrices: true,
+        applyUnitPrices: true,
       })
       api
         .get('/chat/status')
@@ -219,15 +223,16 @@ export default function SettingsPage() {
             .split(',')
             .map((c) => c.trim())
             .filter(Boolean),
-          sharingPrices: {
-            single: Number(form.sharingPrices.single) || 0,
-            double: Number(form.sharingPrices.double) || 0,
-            triple: Number(form.sharingPrices.triple) || 0,
-            quad: Number(form.sharingPrices.quad) || 0,
-            dorm: Number(form.sharingPrices.dorm) || 0,
-            other: Number(form.sharingPrices.other) || 0,
+          unitPrices: {
+            studio: Number(form.unitPrices.studio) || 0,
+            '1bhk': Number(form.unitPrices['1bhk']) || 0,
+            '2bhk': Number(form.unitPrices['2bhk']) || 0,
+            '3bhk': Number(form.unitPrices['3bhk']) || 0,
+            '4bhk': Number(form.unitPrices['4bhk']) || 0,
+            penthouse: Number(form.unitPrices.penthouse) || 0,
+            other: Number(form.unitPrices.other) || 0,
           },
-          applySharingPrices: form.applySharingPrices,
+          applyUnitPrices: form.applyUnitPrices,
           mail: {
             enabled: form.mail.enabled,
             host: form.mail.host,
@@ -335,7 +340,7 @@ export default function SettingsPage() {
                   value={form.appName}
                   onChange={(e) => setForm({ ...form, appName: e.target.value })}
                   disabled={!isAdmin}
-                  placeholder="Has Tracker"
+                  placeholder="Cozy Nest Stays"
                 />
                 <Input
                   label="Contact email"
@@ -439,22 +444,22 @@ export default function SettingsPage() {
 
           {tab === 'pricing' && (
             <Panel
-              title="Bed pricing by sharing"
-              hint="Set monthly rent per bed for each sharing type. Example: 3 sharing = ₹10,000 per bed."
+              title="Flat pricing by type"
+              hint="Set monthly rent for each flat type. Example: 2 BHK = ₹25,000 per flat."
             >
               <div className="grid gap-3 sm:grid-cols-2">
-                {SHARING_FIELDS.map(({ key, label, hint }) => (
+                {UNIT_PRICE_FIELDS.map(({ key, label }) => (
                   <Input
                     key={key}
                     label={label}
                     type="number"
                     min={0}
-                    value={form.sharingPrices[key]}
+                    value={form.unitPrices[key]}
                     onChange={(e) =>
                       setForm({
                         ...form,
-                        sharingPrices: {
-                          ...form.sharingPrices,
+                        unitPrices: {
+                          ...form.unitPrices,
                           [key]: e.target.value,
                         },
                       })
@@ -465,20 +470,20 @@ export default function SettingsPage() {
                 ))}
               </div>
               <p className="mt-2 text-xs text-text-secondary">
-                Used when creating rooms/beds and assigning tenants. Hint:{' '}
-                {SHARING_FIELDS.map((f) => f.hint).join(' · ')}
+                Used when creating flats and assigning tenants. Hint:{' '}
+                {UNIT_PRICE_FIELDS.map((f) => f.hint).join(' · ')}
               </p>
               <label className="mt-4 flex items-center gap-2 text-sm font-semibold text-text-primary">
                 <input
                   type="checkbox"
-                  checked={form.applySharingPrices}
+                  checked={form.applyUnitPrices}
                   onChange={(e) =>
-                    setForm({ ...form, applySharingPrices: e.target.checked })
+                    setForm({ ...form, applyUnitPrices: e.target.checked })
                   }
                   disabled={!isAdmin}
                   className="h-4 w-4 rounded border-border"
                 />
-                Apply these prices to all existing rooms &amp; beds on save
+                Apply these prices to all existing flats on save
               </label>
             </Panel>
           )}
@@ -551,7 +556,7 @@ export default function SettingsPage() {
                     setForm({ ...form, mail: { ...form.mail, fromName: e.target.value } })
                   }
                   disabled={!isAdmin}
-                  placeholder={form.appName || 'Has Tracker'}
+                  placeholder={form.appName || 'Cozy Nest Stays'}
                 />
                 <Input
                   label="From email"
@@ -599,7 +604,7 @@ export default function SettingsPage() {
           {tab === 'chatbot' && (
             <Panel
               title="AI Chatbot (RAG)"
-              hint="Indexes properties, rooms, tenants, announcements, tickets, and how-to guides. Refreshes automatically every 10 minutes."
+              hint="Indexes properties, flats, tenants, announcements, tickets, and how-to guides. Refreshes automatically every 10 minutes."
             >
               <label className="mb-3 flex items-center gap-2 text-sm font-semibold text-text-primary">
                 <input

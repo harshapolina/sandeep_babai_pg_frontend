@@ -45,7 +45,7 @@ export default function TenantsPage() {
   }
 
   async function checkout(id: string) {
-    if (!window.confirm('Check out this tenant and free their bed?')) return
+    if (!window.confirm('Check out this tenant and free their flat?')) return
     try {
       await api.post(`/tenants/${id}/checkout`)
       toast.success('Tenant checked out')
@@ -60,7 +60,7 @@ export default function TenantsPage() {
     <div>
       <PageHeader
         title="Tenants"
-        subtitle="Directory with property, bed assignment, and payment status"
+        subtitle="Directory with property, flat assignment, and payment status"
         actions={
           <>
             <Input placeholder="Search name, email, phone" value={q} onChange={(e) => setQ(e.target.value)} className="w-56" />
@@ -89,7 +89,7 @@ export default function TenantsPage() {
             <thead className="border-b border-border bg-background text-xs uppercase tracking-wide text-neutral">
               <tr>
                 <th className="px-4 py-3">Tenant</th>
-                <th className="px-4 py-3">Property / Bed</th>
+                <th className="px-4 py-3">Property / Flat</th>
                 <th className="px-4 py-3">Move-in</th>
                 <th className="px-4 py-3">Rent</th>
                 <th className="px-4 py-3">Status</th>
@@ -107,7 +107,7 @@ export default function TenantsPage() {
                     <div>{t.property?.name || '—'}</div>
                     <div className="text-xs text-text-secondary">
                       {t.assignment
-                        ? `Floor ${t.assignment.floor?.name} · R${t.assignment.room?.roomNumber} · B${t.assignment.bed?.bedNumber}`
+                        ? `Flat ${t.assignment.room?.roomNumber}${t.assignment.floor?.name ? ` · ${t.assignment.floor.name}` : ''}`
                         : 'Unassigned'}
                     </div>
                   </td>
@@ -161,8 +161,8 @@ export default function TenantsPage() {
                 <div className="mt-2 text-sm text-text-secondary">
                   {detail.assignment.property?.name || detail.tenant.property?.name}
                   <br />
-                  {detail.assignment.floor?.name} · Room {detail.assignment.room?.roomNumber} · Bed{' '}
-                  {detail.assignment.bed?.bedNumber}
+                  Flat {detail.assignment.room?.roomNumber}
+                  {detail.assignment.floor?.name ? ` · ${detail.assignment.floor.name}` : ''}
                 </div>
               ) : (
                 <p className="mt-2 text-sm text-text-secondary">No active assignment</p>

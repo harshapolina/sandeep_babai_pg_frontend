@@ -146,7 +146,7 @@ export default function PropertiesPage() {
 
   function initials(name: string) {
     return name
-      .replace(/^PG\s*/i, '')
+      .replace(/^(PG|Building)\s*/i, '')
       .split(/[\s—–-]+/)
       .filter(Boolean)
       .slice(0, 2)
@@ -163,7 +163,7 @@ export default function PropertiesPage() {
             <Building2 size={16} />
           </div>
           <h1 className="font-display text-[28px] leading-none tracking-tight text-text-primary">
-            Properties
+            Buildings
           </h1>
         </div>
         {isAdmin && (
@@ -172,7 +172,7 @@ export default function PropertiesPage() {
             className="shrink-0 shadow-[0_4px_12px_rgba(194,65,12,0.18)]"
           >
             <Plus size={16} />
-            Add property
+            Add building
           </Button>
         )}
       </div>
@@ -182,7 +182,7 @@ export default function PropertiesPage() {
         <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
           {(
             [
-              { key: 'all', label: 'Properties', value: filterCounts.all },
+              { key: 'all', label: 'Buildings', value: filterCounts.all },
               { key: 'live', label: 'Live', value: filterCounts.live },
               {
                 key: 'occupied',
@@ -241,13 +241,13 @@ export default function PropertiesPage() {
         </div>
       ) : !items.length ? (
         <EmptyState
-          title="No properties yet"
-          description="Create your first PG with floors, rooms, and beds in one setup."
+          title="No buildings yet"
+          description="Create your first building with floors and flats in one setup."
           action={
             isAdmin ? (
               <Button onClick={() => setWizardOpen(true)}>
                 <Plus size={16} />
-                Add property
+                Add building
               </Button>
             ) : undefined
           }
@@ -255,8 +255,8 @@ export default function PropertiesPage() {
       ) : (
         filteredItems.length === 0 ? (
         <EmptyState
-          title="No properties match this filter"
-          description="Try another filter to see more properties."
+          title="No buildings match this filter"
+          description="Try another filter to see more buildings."
           action={
             <Button variant="secondary" onClick={() => setFilter('all')}>
               Show all
@@ -274,7 +274,7 @@ export default function PropertiesPage() {
               >
                 <div className="flex items-start gap-3">
                   <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br from-orange-50 to-amber-50 text-sm font-semibold text-primary ring-1 ring-primary/10">
-                    {initials(p.name) || 'PG'}
+                    {initials(p.name) || 'B'}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
@@ -314,7 +314,7 @@ export default function PropertiesPage() {
                   </div>
                   <div>
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-neutral">
-                      Rooms
+                      Flats
                     </div>
                     <div className="mt-0.5 text-lg font-semibold text-text-primary">
                       {p.stats?.rooms || 0}
@@ -322,7 +322,7 @@ export default function PropertiesPage() {
                   </div>
                   <div>
                     <div className="text-[11px] font-semibold uppercase tracking-wide text-neutral">
-                      Beds
+                      Occupied
                     </div>
                     <div className="mt-0.5 text-lg font-semibold text-text-primary">
                       {p.stats?.occupied || 0}/{p.stats?.beds || 0}
@@ -423,7 +423,7 @@ export default function PropertiesPage() {
         wide
       >
         <p className="mb-4 text-sm text-text-secondary">
-          Layout changes (floors, rooms, beds) stay on the room board. Bed numbers remain fixed.
+          Layout changes (floors and flats) stay on the flats board. Flat numbers remain fixed.
         </p>
         <form className="grid gap-4 md:grid-cols-2" onSubmit={onSubmit}>
           <Input label="Name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} required />

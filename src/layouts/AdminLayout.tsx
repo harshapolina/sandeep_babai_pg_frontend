@@ -24,8 +24,8 @@ import ChatBotWidget from '../components/ChatBotWidget'
 
 const nav = [
   { to: '/admin', label: 'Dashboard', icon: Home, end: true },
-  { to: '/admin/properties', label: 'Properties', icon: Building2 },
-  { to: '/admin/rooms', label: 'Rooms & Beds', icon: ClipboardList },
+  { to: '/admin/properties', label: 'Buildings', icon: Building2 },
+  { to: '/admin/rooms', label: 'Flats', icon: ClipboardList },
   { to: '/admin/registrations', label: 'Registrations', icon: Users },
   { to: '/admin/tenants', label: 'Tenants', icon: Users },
   { to: '/admin/payments', label: 'Rent & Payments', icon: CreditCard },
@@ -42,12 +42,21 @@ export default function AdminLayout() {
   const location = useLocation()
   const [open, setOpen] = useState(false)
   const [unread, setUnread] = useState(0)
+  const [appName, setAppName] = useState('Cozy Nest Stays')
   const lockPageScroll = location.pathname.startsWith('/admin/settings')
 
   useEffect(() => {
     api
       .get('/notifications')
       .then((r) => setUnread(r.data.unreadCount || 0))
+      .catch(() => {})
+    api
+      .get('/settings')
+      .then((r) => {
+        const name = r.data.data?.settings?.appName || r.data.data?.name
+        if (name) setAppName(name)
+        document.title = name || 'Cozy Nest Stays'
+      })
       .catch(() => {})
   }, [])
 
@@ -62,9 +71,9 @@ export default function AdminLayout() {
       >
         <div className="flex h-16 shrink-0 items-center justify-between border-b border-border px-5">
           <div>
-            <div className="font-display text-xl leading-none text-primary">Has Tracker</div>
+            <div className="font-display text-xl leading-none text-primary">{appName}</div>
             <div className="mt-1 text-[11px] font-semibold uppercase tracking-wide text-neutral">
-              PG Management
+              Homes & flats
             </div>
           </div>
           <button
@@ -136,7 +145,7 @@ export default function AdminLayout() {
               size={16}
             />
             <input
-              placeholder="Search tenants, rooms, tickets…"
+              placeholder="Search tenants, flats, tickets…"
               className="h-10 w-full rounded-lg border border-border bg-surface pl-9 pr-3 text-sm outline-none transition focus:border-primary focus:ring-[3px] focus:ring-primary/12"
             />
           </div>

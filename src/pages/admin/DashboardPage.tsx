@@ -59,11 +59,11 @@ export default function DashboardPage() {
 
   const metrics = [
     { label: 'Properties', value: t.properties },
-    { label: 'Floors / Rooms / Beds', value: `${t.floors} / ${t.rooms} / ${t.beds}` },
-    { label: 'Occupied beds', value: t.occupiedBeds },
-    { label: 'Available beds', value: t.availableBeds },
+    { label: 'Floors / Flats', value: `${t.floors} / ${t.rooms}` },
+    { label: 'Occupied flats', value: t.occupiedBeds },
+    { label: 'Available flats', value: t.availableBeds },
     { label: 'Reserved', value: t.reservedBeds },
-    { label: 'Maintenance beds', value: t.maintenanceBeds },
+    { label: 'Maintenance flats', value: t.maintenanceBeds },
     { label: 'Active tenants', value: t.activeTenants },
     { label: 'New registrations', value: t.pendingRegistrations },
     { label: 'Rent collected (month)', value: formatINR(t.monthlyRentCollected) },
@@ -76,7 +76,7 @@ export default function DashboardPage() {
     <div>
       <PageHeader
         title="Operations overview"
-        subtitle="Live metrics from your Hyderabad PG portfolio"
+        subtitle="Live metrics from your Hyderabad apartment portfolio"
         actions={
           <Select
             value={propertyId}
@@ -138,7 +138,7 @@ export default function DashboardPage() {
                   />
                 </div>
                 <div className="mt-1 text-xs text-neutral">
-                  {p.occupiedBeds}/{p.totalBeds} beds
+                  {p.occupiedBeds}/{p.totalBeds} flats
                 </div>
               </div>
             ))}

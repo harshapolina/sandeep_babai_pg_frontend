@@ -57,8 +57,10 @@ export default function TenantHomePage() {
         <p className="text-xs font-semibold uppercase tracking-wide text-primary">Welcome</p>
         <h1 className="mt-1 font-display text-3xl">{data?.welcomeName}</h1>
         <p className="mt-2 text-sm text-text-secondary">
-          {a?.property?.name || 'Awaiting room assignment'}
-          {a ? ` · ${a.floor?.name} · Room ${a.room?.roomNumber} · Bed ${a.bed?.bedNumber}` : ''}
+          {a?.property?.name || 'Awaiting flat assignment'}
+          {a
+            ? ` · Flat ${a.bed?.label || a.room?.roomNumber || a.bed?.bedNumber}${a.floor?.name ? ` · ${a.floor.name}` : ''}`
+            : ''}
         </p>
         {data?.tenant?.moveInDate && (
           <p className="mt-1 text-xs text-neutral">

@@ -128,9 +128,7 @@ export default function RegistrationsPage() {
         moveInDate: new Date().toISOString(),
       })
       toast.success(
-        `Assigned Room ${selectedBed?.roomNumber} · Bed ${
-          selectedBed?.label || selectedBed?.bedNumber
-        }`
+        `Assigned Flat ${selectedBed?.label || selectedBed?.roomNumber || selectedBed?.bedNumber}`
       )
       setAssignOpen(false)
       setSelected(null)
@@ -164,7 +162,7 @@ export default function RegistrationsPage() {
             Registrations
           </h1>
           <p className="mt-1 text-sm text-text-secondary">
-            Share the form · assign room & bed when someone joins
+            Share the form · assign a flat when someone joins
           </p>
         </div>
         {isAdmin && (
@@ -180,7 +178,7 @@ export default function RegistrationsPage() {
       {/* Compact stats + link row */}
       <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <Stat label="Applications" value={stats.total} />
-        <Stat label="Need a bed" value={stats.need} />
+        <Stat label="Need a flat" value={stats.need} />
         <Stat label="Assigned" value={stats.assigned} />
       </div>
 
@@ -264,14 +262,14 @@ export default function RegistrationsPage() {
                         <>
                           <span className="text-border">·</span>
                           <span>
-                            R{s.assignment.roomNumber} · B{s.assignment.bedNumber}
+                            Flat {s.assignment.roomNumber}
                           </span>
                         </>
                       )}
                     </div>
                   </div>
                   <Badge tone={needs ? 'warning' : 'success'}>
-                    {needs ? 'Needs bed' : 'Assigned'}
+                    {needs ? 'Needs flat' : 'Assigned'}
                   </Badge>
                   {needs && isAdmin && (
                     <Button size="sm" onClick={() => openAssign(s)}>
@@ -289,7 +287,7 @@ export default function RegistrationsPage() {
       <Modal
         open={assignOpen}
         onClose={() => setAssignOpen(false)}
-        title="Assign room & bed"
+        title="Assign flat"
         wide
       >
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
@@ -301,11 +299,11 @@ export default function RegistrationsPage() {
           </div>
           {selectedBed ? (
             <div className="rounded-md border border-border bg-stone-50 px-2.5 py-1 text-xs font-semibold text-text-primary">
-              Selected · Room {selectedBed.roomNumber} ·{' '}
-              {selectedBed.label || `Bed ${selectedBed.bedNumber}`}
+              Selected · Flat{' '}
+              {selectedBed.label || selectedBed.roomNumber || selectedBed.bedNumber}
             </div>
           ) : (
-            <div className="text-xs text-neutral">Tap a free bed below</div>
+            <div className="text-xs text-neutral">Tap a free flat below</div>
           )}
         </div>
 
@@ -335,8 +333,8 @@ export default function RegistrationsPage() {
           </div>
         ) : !visibleRooms.length ? (
           <EmptyState
-            title="No free beds"
-            description="Every bed in this property is taken."
+            title="No free flats"
+            description="Every flat in this property is taken."
           />
         ) : (
           <div className="grid max-h-[48vh] gap-2 overflow-y-auto sm:grid-cols-2">
@@ -347,7 +345,7 @@ export default function RegistrationsPage() {
               >
                 <div className="mb-2 flex items-baseline justify-between">
                   <span className="text-sm font-semibold text-text-primary">
-                    Room {room.roomNumber}
+                    Flat {room.roomNumber}
                   </span>
                   {room.floorName && (
                     <span className="text-[11px] text-neutral">{room.floorName}</span>
@@ -368,7 +366,7 @@ export default function RegistrationsPage() {
                         }`}
                       >
                         {active && <Check size={11} />}
-                        {bed.label || `Bed ${bed.bedNumber}`}
+                        {bed.label || `Flat ${bed.bedNumber}`}
                       </button>
                     )
                   })}

@@ -52,14 +52,14 @@ export default function RegisterPage() {
 
   const cfg: FormConfig = useMemo(
     () => ({
-      brandName: 'Has Tracker',
-      title: 'Apply for a bed',
+      brandName: 'Cozy Nest Stays',
+      title: 'Apply for a flat',
       subtitle: 'One application for all our homes. Pick a property and tell us about you.',
       welcomeMessage: '',
       ctaLabel: 'Submit application',
       successTitle: "You're in",
       successMessage:
-        'Your account is ready. Admin will assign your room and bed next.',
+        'Your account is ready. Admin will assign your flat next.',
       showEmergencyContact: true,
       requireEmergencyContact: false,
       showMoveInDate: true,
@@ -68,6 +68,10 @@ export default function RegisterPage() {
       showGender: true,
       showNotes: true,
       ...(info?.formConfig || {}),
+      brandName:
+        !info?.formConfig?.brandName || /has\s*tracker/i.test(info.formConfig.brandName)
+          ? 'Cozy Nest Stays'
+          : info.formConfig.brandName,
     }),
     [info]
   )
@@ -375,15 +379,17 @@ export default function RegisterPage() {
               )}
               {cfg.showRoomPreference && (
                 <Select
-                  label="Room preference"
+                  label="Flat preference"
                   value={form.preferredRoomType}
                   onChange={(e) => set('preferredRoomType', e.target.value)}
                 >
                   <option value="">No preference</option>
-                  <option value="single">Single</option>
-                  <option value="double">Double sharing</option>
-                  <option value="triple">Triple sharing</option>
-                  <option value="quad">Quad sharing</option>
+                  <option value="studio">Studio</option>
+                  <option value="1bhk">1 BHK</option>
+                  <option value="2bhk">2 BHK</option>
+                  <option value="3bhk">3 BHK</option>
+                  <option value="4bhk">4 BHK</option>
+                  <option value="other">Other</option>
                 </Select>
               )}
             </div>
@@ -403,7 +409,7 @@ export default function RegisterPage() {
             {submitting ? 'Submitting…' : cfg.ctaLabel}
           </Button>
           <p className="mt-3 text-center text-[11px] text-neutral">
-            Approval required before a bed is assigned.
+            Approval required before a flat is assigned.
           </p>
         </div>
       </form>

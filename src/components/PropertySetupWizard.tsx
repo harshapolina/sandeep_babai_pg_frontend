@@ -3,10 +3,19 @@ import toast from 'react-hot-toast'
 import api from '../lib/api'
 import { Button, Card, Input, Select, Textarea, formatINR } from './ui'
 
-type RoomDraft = {
+const FLAT_TYPES = [
+  { value: 'studio', label: 'Studio' },
+  { value: '1bhk', label: '1 BHK' },
+  { value: '2bhk', label: '2 BHK' },
+  { value: '3bhk', label: '3 BHK' },
+  { value: '4bhk', label: '4 BHK' },
+  { value: 'penthouse', label: 'Penthouse' },
+  { value: 'other', label: 'Other' },
+] as const
+
+type FlatDraft = {
   key: string
   roomNumber: string
-  bedCount: number
   rentAmount: string
   roomType: string
   amenities: string
@@ -16,7 +25,7 @@ type FloorDraft = {
   key: string
   name: string
   level: number
-  rooms: RoomDraft[]
+  rooms: FlatDraft[]
 }
 
 type Props = {
@@ -28,14 +37,17 @@ function uid() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`
 }
 
-function defaultRoom(n: number, rent: string): RoomDraft {
+function flatTypeLabel(type: string) {
+  return FLAT_TYPES.find((t) => t.value === type)?.label || type
+}
+
+function defaultFlat(n: number, rent: string): FlatDraft {
   return {
     key: uid(),
-    roomNumber: String(n).padStart(2, '0'),
-    bedCount: 1,
+    roomNumber: String(n).padStart(3, '0'),
     rentAmount: rent,
-    roomType: 'single',
-    amenities: 'Fan, Wardrobe',
+    roomType: '2bhk',
+    amenities: 'Fan, Wardrobe, Kitchen',
   }
 }
 
@@ -44,11 +56,11 @@ function defaultFloor(level: number, rent: string): FloorDraft {
     key: uid(),
     name: level === 0 ? 'Ground Floor' : `Floor ${level}`,
     level,
-    rooms: [defaultRoom(level * 100 + 1, rent)],
+    rooms: [defaultFlat(level * 100 + 1, rent)],
   }
 }
 
-const STEPS = ['Property details', 'Floors & rooms', 'Review & create']
+const STEPS = ['Building details', 'Floors & flats', 'Review & create']
 
 export default function PropertySetupWizard({ onClose, onCreated }: Props) {
   const [step, setStep] = useState(0)
@@ -59,22 +71,18 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
     contactPhone: '',
     contactEmail: '',
     description: '',
-    facilities: 'WiFi, CCTV, Power Backup',
-    defaultRentAmount: '9000',
-    defaultDepositAmount: '18000',
+    facilities: 'Lift, Parking, Power Backup, Security',
+    defaultRentAmount: '25000',
+    defaultDepositAmount: '50000',
     houseRules: 'Quiet hours 10 PM – 6 AM. Keep common areas clean.',
   })
   const [floors, setFloors] = useState<FloorDraft[]>([
-    defaultFloor(0, '9000'),
+    defaultFloor(0, '25000'),
   ])
 
   const summary = useMemo(() => {
-    const rooms = floors.reduce((n, f) => n + f.rooms.length, 0)
-    const beds = floors.reduce(
-      (n, f) => n + f.rooms.reduce((bn, r) => bn + Number(r.bedCount || 0), 0),
-      0
-    )
-    return { floors: floors.length, rooms, beds }
+    const flats = floors.reduce((n, f) => n + f.rooms.length, 0)
+    return { floors: floors.length, flats }
   }, [floors])
 
   function syncRentDefaults(rent: string) {
@@ -92,7 +100,7 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
 
   function validateStep1() {
     if (!form.name.trim() || !form.address.trim()) {
-      toast.error('Property name and address are required')
+      toast.error('Building name and address are required')
       return false
     }
     return true
@@ -109,34 +117,22 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
         return false
       }
       if (!floor.rooms.length) {
-        toast.error(`${floor.name} needs at least one room`)
+        toast.error(`${floor.name} needs at least one flat`)
         return false
       }
       for (const room of floor.rooms) {
         if (!room.roomNumber.trim()) {
-          toast.error(`Enter room number on ${floor.name}`)
-          return false
-        }
-        if (!Number.isInteger(room.bedCount) || room.bedCount < 1) {
-          toast.error(`Room ${room.roomNumber} must have at least 1 bed`)
+          toast.error(`Enter flat number on ${floor.name}`)
           return false
         }
       }
       const numbers = floor.rooms.map((r) => r.roomNumber.trim())
       if (new Set(numbers).size !== numbers.length) {
-        toast.error(`Duplicate room numbers on ${floor.name}`)
+        toast.error(`Duplicate flat numbers on ${floor.name}`)
         return false
       }
     }
     return true
-  }
-
-  function roomTypeForBeds(n: number) {
-    if (n === 1) return 'single'
-    if (n === 2) return 'double'
-    if (n === 3) return 'triple'
-    if (n === 4) return 'quad'
-    return 'other'
   }
 
   async function createAll() {
@@ -158,15 +154,14 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
           level: f.level,
           rooms: f.rooms.map((r) => ({
             roomNumber: r.roomNumber.trim(),
-            bedCount: r.bedCount,
             rentAmount: Number(r.rentAmount || form.defaultRentAmount),
-            roomType: r.roomType || roomTypeForBeds(r.bedCount),
+            roomType: r.roomType || '2bhk',
             amenities: r.amenities.split(',').map((s) => s.trim()).filter(Boolean),
           })),
         })),
       })
       toast.success(
-        `Created ${data.data.summary.floors} floors · ${data.data.summary.rooms} rooms · ${data.data.summary.beds} beds`
+        `Created ${data.data.summary.floors} floors · ${data.data.summary.flats || data.data.summary.rooms} flats`
       )
       onCreated()
       onClose()
@@ -199,10 +194,10 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
       {step === 0 && (
         <div className="grid gap-4 md:grid-cols-2">
           <Input
-            label="Property name"
+            label="Building / apartment name"
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
-            placeholder="e.g. PG A — Banjara Hills"
+            placeholder="e.g. Sunrise Apartments — Banjara Hills"
             required
           />
           <Input
@@ -228,7 +223,7 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
             onChange={(e) => setForm({ ...form, facilities: e.target.value })}
           />
           <Input
-            label="Default rent / bed (₹)"
+            label="Default rent / flat (₹)"
             type="number"
             min={0}
             value={form.defaultRentAmount}
@@ -261,9 +256,8 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
       {step === 1 && (
         <div className="space-y-4">
           <p className="text-sm text-text-secondary">
-            Customize every floor and room. Each room needs <strong>at least 1 bed</strong>.
-            Bed numbers are fixed as Bed 1, Bed 2… Only an admin can add more beds later
-            without changing existing numbers.
+            Add floors, then flats on each floor. Each flat is one household unit
+            (1 BHK, 2 BHK, etc.) with its own rent.
           </p>
 
           {floors.map((floor, fi) => (
@@ -301,13 +295,13 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
                       ...floor,
                       rooms: [
                         ...floor.rooms,
-                        defaultRoom(floor.level * 100 + n, form.defaultRentAmount),
+                        defaultFlat(floor.level * 100 + n, form.defaultRentAmount),
                       ],
                     }
                     setFloors(next)
                   }}
                 >
-                  Add room
+                  Add flat
                 </Button>
                 {floors.length > 1 && (
                   <Button
@@ -325,33 +319,15 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
                 {floor.rooms.map((room, ri) => (
                   <div
                     key={room.key}
-                    className="grid gap-3 rounded-lg border border-border bg-surface p-3 md:grid-cols-6"
+                    className="grid gap-3 rounded-lg border border-border bg-surface p-3 md:grid-cols-5"
                   >
                     <Input
-                      label="Room no."
+                      label="Flat no."
                       value={room.roomNumber}
                       onChange={(e) => {
                         const next = [...floors]
                         const rooms = [...floor.rooms]
                         rooms[ri] = { ...room, roomNumber: e.target.value }
-                        next[fi] = { ...floor, rooms }
-                        setFloors(next)
-                      }}
-                    />
-                    <Input
-                      label="Beds (min 1)"
-                      type="number"
-                      min={1}
-                      value={String(room.bedCount)}
-                      onChange={(e) => {
-                        const bedCount = Math.max(1, Number(e.target.value) || 1)
-                        const next = [...floors]
-                        const rooms = [...floor.rooms]
-                        rooms[ri] = {
-                          ...room,
-                          bedCount,
-                          roomType: roomTypeForBeds(bedCount),
-                        }
                         next[fi] = { ...floor, rooms }
                         setFloors(next)
                       }}
@@ -367,15 +343,14 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
                         setFloors(next)
                       }}
                     >
-                      <option value="single">Single</option>
-                      <option value="double">Double</option>
-                      <option value="triple">Triple</option>
-                      <option value="quad">Quad</option>
-                      <option value="dorm">Dorm</option>
-                      <option value="other">Other</option>
+                      {FLAT_TYPES.map((t) => (
+                        <option key={t.value} value={t.value}>
+                          {t.label}
+                        </option>
+                      ))}
                     </Select>
                     <Input
-                      label="Rent / bed (₹)"
+                      label="Rent / flat (₹)"
                       type="number"
                       value={room.rentAmount}
                       onChange={(e) => {
@@ -417,13 +392,9 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
                         </Button>
                       ) : (
                         <div className="w-full rounded-lg border border-border bg-background px-3 py-2 text-center text-xs text-neutral">
-                          Beds: 1…{room.bedCount}
+                          1 household
                         </div>
                       )}
-                    </div>
-                    <div className="md:col-span-6 text-xs text-text-secondary">
-                      Will create fixed bed numbers:{' '}
-                      {Array.from({ length: room.bedCount }, (_, i) => `Bed ${i + 1}`).join(', ')}
                     </div>
                   </div>
                 ))}
@@ -449,10 +420,7 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
                 <strong>{summary.floors}</strong> floors
               </span>
               <span>
-                <strong>{summary.rooms}</strong> rooms
-              </span>
-              <span>
-                <strong>{summary.beds}</strong> beds
+                <strong>{summary.flats}</strong> flats
               </span>
             </div>
           </Card>
@@ -462,7 +430,7 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
       {step === 2 && (
         <div className="space-y-4">
           <Card className="!bg-background border-l-[2px] border-l-primary">
-            <h3 className="font-display text-xl">{form.name || 'Untitled property'}</h3>
+            <h3 className="font-display text-xl">{form.name || 'Untitled building'}</h3>
             <p className="mt-1 text-sm text-text-secondary">{form.address}</p>
             <p className="mt-2 text-sm">
               Default rent {formatINR(Number(form.defaultRentAmount))} · Deposit{' '}
@@ -483,12 +451,10 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
                     className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm"
                   >
                     <span>
-                      Room <strong>{room.roomNumber}</strong> · {room.roomType} ·{' '}
-                      {room.bedCount} bed{room.bedCount > 1 ? 's' : ''} (Bed 1
-                      {room.bedCount > 1 ? `–${room.bedCount}` : ''})
+                      Flat <strong>{room.roomNumber}</strong> · {flatTypeLabel(room.roomType)}
                     </span>
                     <span className="font-semibold">
-                      {formatINR(Number(room.rentAmount || form.defaultRentAmount))}/bed
+                      {formatINR(Number(room.rentAmount || form.defaultRentAmount))}/mo
                     </span>
                   </div>
                 ))}
@@ -498,9 +464,8 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
 
           <Card>
             <div className="text-sm text-text-secondary">
-              Creating <strong>{summary.floors}</strong> floors,{' '}
-              <strong>{summary.rooms}</strong> rooms, and{' '}
-              <strong>{summary.beds}</strong> beds in one go.
+              Creating <strong>{summary.floors}</strong> floors and{' '}
+              <strong>{summary.flats}</strong> flats in one go.
             </div>
           </Card>
         </div>
@@ -529,7 +494,7 @@ export default function PropertySetupWizard({ onClose, onCreated }: Props) {
             </Button>
           ) : (
             <Button type="button" onClick={createAll} disabled={saving}>
-              {saving ? 'Creating…' : 'Create property with all rooms & beds'}
+              {saving ? 'Creating…' : 'Create building with floors & flats'}
             </Button>
           )}
         </div>

@@ -24,14 +24,14 @@ type FormConfig = {
 }
 
 const DEFAULT: FormConfig = {
-  brandName: 'Has Tracker',
-  title: 'Apply for a bed',
+  brandName: 'Cozy Nest Stays',
+  title: 'Apply for a flat',
   subtitle: 'One application for all our homes. Pick a property and tell us about you.',
   welcomeMessage: '',
   ctaLabel: 'Submit application',
   successTitle: "You're in",
   successMessage:
-    'Your account is ready. Admin will assign your room and bed next.',
+    'Your account is ready. Admin will assign your flat next.',
   showEmergencyContact: true,
   requireEmergencyContact: false,
   showMoveInDate: true,
@@ -72,9 +72,17 @@ export default function RegistrationEditPage() {
           maxUses: link.maxUses != null ? String(link.maxUses) : '',
         })
         const fc = link.formConfig || {}
+        const brandName =
+          !fc.brandName || /has\s*tracker/i.test(String(fc.brandName))
+            ? 'Cozy Nest Stays'
+            : fc.brandName
+        const title =
+          !fc.title || /bed/i.test(String(fc.title)) ? 'Apply for a flat' : fc.title
         setCfg({
           ...DEFAULT,
           ...fc,
+          brandName,
+          title,
           includedPropertyIds: (fc.includedPropertyIds || []).map(String),
         })
       })
@@ -151,7 +159,7 @@ export default function RegistrationEditPage() {
       hint: 'Only if emergency contact is shown',
     },
     { key: 'showMoveInDate', label: 'Preferred move-in date' },
-    { key: 'showRoomPreference', label: 'Room preference' },
+    { key: 'showRoomPreference', label: 'Flat preference' },
     { key: 'showNotes', label: 'Additional notes' },
   ]
 
@@ -169,7 +177,7 @@ export default function RegistrationEditPage() {
             Edit application form
           </h1>
           <p className="mt-1.5 text-sm text-text-secondary">
-            One form for every property. Change copy, fields, and which PGs appear.
+            One form for every property. Change copy, fields, and which buildings appear.
           </p>
         </div>
         <Button
